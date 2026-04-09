@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cabin Escape 7</title>
+    <style>
+        :root {
+            --wall-top: #5c4333;
+            --wall-bottom: #211610;
+            --floor-light: #b38b67;
+            --floor-dark: #7a583c;
+            --ui-bg: linear-gradient(to bottom, #2b2b2b, #0f0f0f);
+            --accent: #4da6ff;
+            --shadow: 0px 15px 25px rgba(0,0,0,0.8);
+        }
+        
+        * { box-sizing: border-box; user-select: none; margin: 0; padding: 0; }
+        body { background: #000; color: white; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+        svg { width: 100%; height: 100%; display: block; }
+
+        /* --- Autosave UI --- */
+        #autosave-ui {
+            position: fixed; top: 10px; left: 10px; z-index: 2000; display: none; flex-direction: column; width: 120px;
+            background: rgba(0,0,0,0.6); padding: 5px; border-radius: 5px; border: 1px solid #444; pointer-events: none;
+        }
+        #as-text { font-size: 0.75rem; color: #ccc; margin-bottom: 3px; font-weight: bold; letter-spacing: 1px; }
+        #as-bar { width: 100%; height: 4px; background: #222; border-radius: 2px; overflow: hidden; }
+        #as-fill { width: 0%; height: 100%; background: #00ff00; box-shadow: 0 0 5px #00ff00; }
+
+        /* --- Home Screen --- */
+        #home-screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle at center, #2e1a10, #050505);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 1000; transition: opacity 0.5s ease;
+        }
+        #home-screen h1 {
+            font-size: 4rem; color: #ffeb3b; text-shadow: 0px 5px 15px rgba(255, 235, 59, 0.4), 0px 10px 20px #000;
+            margin-bottom: 40px; letter-spacing: 3px; text-transform: uppercase; text-align: center;
+        }
+        .menu-btn {
+            background: linear-gradient(to bottom, #4a4a4a, #222); border: 2px solid #666;
+            color: white; padding: 15px 40px; font-size: 1.5rem; margin: 10px;
+            border-radius: 30px; cursor: pointer; box-shadow: var(--shadow);
+            transition: all 0.2s; width: 250px; text-transform: uppercase; font-weight: bold;
+        }
+        .menu-btn:hover { background: linear-gradient(to bottom, #5c5c5c, #333); border-color: #888; transform: scale(1.05); }
+        .menu-btn:active { transform: scale(0.95); }
+
+        /* --- UI Header & Inventory --- */
+        #game-container { display: none; flex-direction: column; height: 100%; width: 100%; }
+        #ui-header { height: 15%; background: var(--ui-bg); border-bottom: 3px solid #000; display: flex; flex-direction: column; padding: 10px; z-index: 10; box-shadow: 0 5px 15px rgba(0,0,0,0.6); }
+        #room-title { font-size: 1.3rem; font-weight: bold; text-align: center; color: var(--accent); letter-spacing: 2px; text-shadow: 1px 1px 3px #000; margin-bottom: 5px; text-transform: uppercase; }
+        
+        #hint-btn { background: linear-gradient(to bottom, #ff9900, #cc7a00); color: white; border: 2px solid #ffcc00; border-radius: 5px; padding: 5px 15px; font-weight: bold; cursor: pointer; box-shadow: 0 2px 5px rgba(0,0,0,0.5); }
+        #hint-btn:active { transform: translateY(2px); box-shadow: none; }
+
+        #inventory { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 5px; flex: 1; align-items: center; justify-content: center; overflow: visible; }
+        .inv-item { 
+            width: 50px; height: 50px; background: linear-gradient(135deg, #444, #222); border: 2px solid #666; 
+            border-radius: 8px; display: flex; justify-content: center; align-items: center; 
+            cursor: pointer; box-shadow: inset 0 0 10px rgba(0,0,0,0.8), 0 4px 6px rgba(0,0,0,0.4); padding: 5px; transition: 0.2s;
+            position: relative;
+        }
+        .inv-item.selected { border-color: #00ff00; background: linear-gradient(135deg, #2a552a, #113311); box-shadow: 0 0 15px #00ff00, inset 0 0 10px rgba(0,0,0,0.5); transform: translateY(-5px); }
+        
+        /* Tooltip for inventory items */
+        .inv-item:hover::before {
+            content: attr(data-name); position: absolute; top: -35px; left: 50%; transform: translateX(-50%);
+            background: rgba(0,0,0,0.9); color: #fff; padding: 4px 8px; border-radius: 5px;
+            font-size: 12px; font-weight: bold; white-space: nowrap; pointer-events: none;
+            border: 1px solid var(--accent); box-shadow: 0 4px 8px rgba(0,0,0,0.6); z-index: 100;
+        }
+        
+        /* --- Main Viewport --- */
+        #viewport { position: relative; flex: 1; background: radial-gradient(circle at top, var(--wall-top), var(--wall-bottom)); overflow: hidden; box-shadow: inset 0 0 60px rgba(0,0,0,0.9); transition: background 0.5s; }
+        .floor { 
+            position: absolute; bottom: 0; width: 100%; height: 35%; 
+            background: repeating-linear-gradient(90deg, var(--floor-light), var(--floor-light) 40px, var(--floor-dark) 40px, var(--floor-dark) 45px);
+            border-top: 5px solid #140d08; transform: perspective(600px) rotateX(20deg); transform-origin: bottom; box-shadow: inset 0 20px 40px rgba(0,0,0,0.7);
+        }
+        .water-overlay { 
+            position: absolute; bottom: 0; width: 100%; background: linear-gradient(to bottom, rgba(0, 180, 255, 0.5), rgba(0, 50, 180, 0.9)); 
+            display: none; pointer-events: none; z-index: 50; border-top: 2px solid rgba(255,255,255,0.4); 
+            animation: wave 3s infinite alternate; transition: height 1s ease-in-out; box-shadow: 0 -5px 15px rgba(0,100,255,0.3);
+        }
+        @keyframes wave { from { transform: translateY(0px); } to { transform: translateY(6px); } }
+        
+        /* --- Navigation Controls --- */
+        #nav-controls { height: 12%; background: var(--ui-bg); display: flex; justify-content: center; align-items: center; gap: 15px; padding: 10px; border-top: 3px solid #000; z-index: 10; box-shadow: 0 -5px 15px rgba(0,0,0,0.6); }
+        .nav-btn { padding: 12px 24px; font-size: 1rem; font-weight: bold; background: linear-gradient(to bottom, #555, #222); color: white; border: 1px solid #777; border-radius: 8px; cursor: pointer; text-transform: uppercase; box-shadow: 0 5px 10px rgba(0,0,0,0.5); transition: 0.1s; }
+        .nav-btn:active { background: #111; transform: translateY(3px); box-shadow: none; }
+
+        /* --- Objects & Interactables --- */
+        .obj { position: absolute; cursor: pointer; display: flex; justify-content: center; align-items: center; box-shadow: var(--shadow); transition: filter 0.2s; }
+        .obj:hover { filter: brightness(1.2); }
+        
+        .window { width: 22%; height: 40%; background: linear-gradient(to bottom, #3a7bd5, #3a6073); top: 15%; border: 6px solid #dcdcdc; display: flex; flex-wrap: wrap; box-shadow: inset 0 0 20px rgba(0,0,0,0.8), 0 10px 20px rgba(0,0,0,0.5); }
+        .window-pane { width: 50%; height: 50%; border: 2px solid #fff; background: rgba(255,255,255,0.15); }
+        .door { width: 22%; height: 60%; background: linear-gradient(to right, #5c3a21, #8b5a2b); bottom: 35%; border: 5px solid #2b1b11; border-radius: 5px 5px 0 0; }
+        .door.open { background: #000; box-shadow: inset 0 0 30px #000; }
+        .knob { width: 14px; height: 14px; background: radial-gradient(circle, #ffe066, #b8860b); border-radius: 50%; position: absolute; right: 10px; top: 50%; box-shadow: 2px 2px 5px #000; }
+        
+        .blue-lock { width: 25px; height: 35px; background: linear-gradient(to bottom, #0066ff, #001155); position: absolute; right: -5px; top: 40%; border-radius: 4px; border: 2px solid #000; box-shadow: 2px 2px 8px rgba(0,0,0,0.6); }
+        .blue-lock::after { content:''; position:absolute; top:5px; left:8px; width:5px; height:10px; background:#000; border-radius:5px; }
+        
+        /* Cabin specific furniture */
+        .couch { width: 38%; height: 32%; background: linear-gradient(to bottom, #b32424, #7a1414); bottom: 18%; left: 22%; border-radius: 15px 15px 5px 5px; border: 2px solid #500000; box-shadow: inset 0 10px 10px rgba(255,255,255,0.1), var(--shadow); }
+        .couch::before { content:''; position:absolute; bottom:0; left:5%; width:90%; height:40%; background: rgba(0,0,0,0.3); border-radius: 5px; }
+        .couch-cut { background: linear-gradient(to bottom, #b32424, #661010); }
+        .couch-cut::after { content:''; position:absolute; top:30%; left:20%; width:60%; height:12px; background:#1a1a1a; border-radius:50%; box-shadow: inset 0 5px 8px #000; }
+        
+        .tv { width: 22%; height: 25%; background: linear-gradient(to bottom, #333, #0a0a0a); bottom: 35%; right: 10%; border: 4px solid #111; border-radius: 8px; }
+        .tv::after { content:''; position:absolute; top:5%; left:5%; width:90%; height:90%; background: radial-gradient(circle, rgba(255,255,255,0.15), transparent); border-radius: 4px; }
+        .shelf { width: 26%; height: 4%; background: linear-gradient(to right, #a0522d, #6b3e1b); top: 58%; border: 2px solid #4a2711; border-radius: 3px; }
+        
+        .bed { width: 42%; height: 28%; bottom: 18%; border-radius: 10px 10px 5px 5px; border-bottom: 15px solid #111; box-shadow: inset 0 15px 15px rgba(255,255,255,0.2), var(--shadow); }
+        .bed-blue { background: linear-gradient(to bottom, #3399ff, #003388); left: 8%; }
+        .bed-purple { background: linear-gradient(to bottom, #a84dff, #3d007a); left: 8%; }
+        .pillow { width: 35%; height: 35%; background: radial-gradient(circle, #fff, #e0e0e0); top: 10%; left: 10%; border-radius: 8px; position: absolute; box-shadow: 3px 3px 8px rgba(0,0,0,0.5); }
+        
+        .carpet { width: 48%; height: 18%; background: repeating-linear-gradient(45deg, #3cb371, #3cb371 15px, #2e8b57 15px, #2e8b57 30px); bottom: 8%; left: 26%; border-radius: 10px; transform: perspective(600px) rotateX(45deg); border: 4px solid #1e5c3a; z-index:10; box-shadow: 0 10px 20px rgba(0,0,0,0.6); }
+        .carpet-lift { border-top-left-radius: 50px; background: linear-gradient(135deg, #111 25%, #3cb371 35%); }
+        
+        .desk { width: 25%; height: 35%; background: linear-gradient(to bottom, #d2691e, #8b4513); bottom: 30%; border: 2px solid #5c2e0b; display: flex; flex-direction: column; z-index:10; box-shadow: inset 0 0 20px rgba(0,0,0,0.3), var(--shadow); }
+        .drawer { flex: 1; border: 1px solid #5c2e0b; border-bottom: 3px solid #3a1d07; position: relative; background: rgba(0,0,0,0.15); transition: background 0.2s; }
+        .drawer:hover { background: rgba(255,255,255,0.1); }
+        .drawer-knob { width: 14px; height: 14px; background: radial-gradient(circle, #ffd700, #daa520); border-radius: 50%; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); box-shadow: 2px 2px 5px #000; }
+        .alarm-clock { width: 55px; height: 35px; background: #111; color: #ff3333; font-family: monospace; font-size: 16px; font-weight: bold; position: absolute; top: -35px; left: 15px; display: flex; justify-content: center; align-items: center; border: 3px solid #333; border-radius: 5px; box-shadow: inset 0 0 10px #ff000044, 3px 3px 8px rgba(0,0,0,0.6); }
+        
+        .toilet { width: 16%; height: 28%; background: linear-gradient(to bottom, #fff, #e0e0e0); bottom: 18%; right: 12%; border-radius: 15px 15px 0 0; border: 2px solid #ccc; box-shadow: inset -5px -5px 15px rgba(0,0,0,0.1), var(--shadow); }
+        .toilet::after { content:''; position:absolute; bottom:-2px; width:70%; left:15%; height:40%; background:linear-gradient(to bottom, #e0e0e0, #bbb); border-radius: 10px 10px 0 0; border: 2px solid #999; }
+        .shower { width: 28%; height: 65%; background: linear-gradient(to bottom, #d9f2ff, #a6d9ff); bottom: 35%; left: 8%; border: 4px solid #7cb3d9; overflow: hidden; z-index:10; }
+        .curtain { width: 55%; height: 100%; background: repeating-linear-gradient(90deg, rgba(255,255,255,0.95), rgba(220,220,220,0.95) 20px); float: right; border-left: 3px solid #888; box-shadow: -8px 0 15px rgba(0,0,0,0.4); }
+        .sink { width: 22%; height: 20%; background: radial-gradient(circle at top, #fff, #dcdcdc); bottom: 25%; left: 40%; border-radius: 0 0 20px 20px; border: 2px solid #aaa; z-index:10; box-shadow: inset 0 -10px 15px rgba(0,0,0,0.2), var(--shadow); }
+        .sink::before { content:''; position:absolute; top:-10px; left:40%; width:20%; height:10px; background: linear-gradient(to right, #ccc, #fff, #ccc); border-radius:5px 5px 0 0; }
+        
+        .dresser { width: 26%; height: 32%; background: linear-gradient(to bottom, #a0522d, #6b3e1b); bottom: 30%; right: 12%; display: flex; flex-direction: column; border: 2px solid #4a2711; box-shadow: inset 0 0 20px rgba(0,0,0,0.3), var(--shadow); }
+        .closet { width: 32%; height: 65%; background: #3d2618; bottom: 35%; border: 4px solid #24150c; display: flex; box-shadow: inset 0 0 30px #000; z-index:10; }
+        .closet-door { width: 50%; height: 100%; border: 1px solid #1c1009; position: relative; background: linear-gradient(to bottom, #7a4f35, #543421); transition: background 0.3s; }
+        .closet-door.open { background: transparent; pointer-events: none; }
+        
+        /* 3D Basement Stairs */
+        .stairs-bg { width: 100%; height: 100%; background: #222; position: relative; overflow: hidden; }
+        .stair-step { width: 100%; display: flex; flex-direction: column; justify-content: flex-end; position: absolute; bottom: 0; }
+        .s-top { width: 100%; height: 35px; background: #666; transform: perspective(500px) rotateX(45deg); transform-origin: bottom; border-bottom: 2px solid #333; box-shadow: inset 0 0 15px rgba(0,0,0,0.5); }
+        .s-front { width: 100%; height: 45px; background: #333; box-shadow: inset 0 -10px 20px rgba(0,0,0,0.8); }
+
+        .washing-machine { width: 28%; height: 38%; background: linear-gradient(to bottom, #fff, #dcdcdc); bottom: 22%; left: 18%; border: 3px solid #aaa; border-radius: 12px; z-index:10; box-shadow: inset 0 -10px 15px rgba(0,0,0,0.1), var(--shadow); }
+        .wm-door { width: 55px; height: 55px; border-radius: 50%; background: radial-gradient(circle, #aaddff, #5599cc); position: absolute; top: 25px; left: 50%; transform: translateX(-50%); border: 8px solid #ddd; box-shadow: inset 0 0 15px rgba(0,0,0,0.6), 2px 2px 5px rgba(0,0,0,0.3); }
+        .coat-rack { width: 14px; height: 55%; background: linear-gradient(to right, #6b3e1b, #4a2711); bottom: 35%; right: 28%; border-radius: 7px; z-index:10; box-shadow: 5px 0 10px rgba(0,0,0,0.6); }
+        .coat-rack::before, .coat-rack::after { content:''; position:absolute; width:25px; height:6px; background:#6b3e1b; border-radius:5px; top:15%; left:-6px; transform:rotate(-30deg); box-shadow: 2px 2px 3px rgba(0,0,0,0.5); }
+        .coat-rack::after { top:30%; transform:rotate(30deg); }
+        .ceiling-pipe { width: 55%; height: 22px; background: linear-gradient(to bottom, #b3b3b3, #666); top: 8%; left: 22%; position: absolute; border: 2px solid #444; border-radius: 10px; z-index:10; cursor: pointer; box-shadow: 0 10px 15px rgba(0,0,0,0.7); }
+        
+        /* Containers for Items in World */
+        .world-item { position: absolute; width: 45px; height: 45px; cursor: pointer; filter: drop-shadow(2px 4px 6px rgba(0,0,0,0.6)); transition: transform 0.2s; }
+        .world-item:hover { transform: scale(1.1); }
+
+        /* --- New Locations (Outside, Garage, Woods, Space) --- */
+        .outside-sky { position: absolute; top: 0; width: 100%; height: 55%; background: linear-gradient(to bottom, #4ea8de, #90e0ef); }
+        .outside-sun { position: absolute; top: 10%; right: 15%; width: 60px; height: 60px; background: radial-gradient(circle, #fff3e0, #ffb703); border-radius: 50%; box-shadow: 0 0 40px #ffb703; }
+        .outside-grass { position: absolute; top: 55%; width: 100%; height: 10%; background: linear-gradient(to bottom, #52b788, #40916c); }
+        .outside-driveway { position: absolute; bottom: 0; width: 100%; height: 35%; background: linear-gradient(to bottom, #888, #555); transform: perspective(600px) rotateX(20deg); transform-origin: bottom; border-top: 5px solid #444; box-shadow: inset 0 20px 40px rgba(0,0,0,0.5); }
+        
+        .metal-fence { position: absolute; bottom: 20%; width: 100%; height: 40%; background: repeating-linear-gradient(90deg, transparent, transparent 30px, #a0a0a0 30px, #a0a0a0 35px); border-top: 5px solid #888; border-bottom: 8px solid #777; z-index: 20; }
+        .fence-lock { width: 30px; height: 40px; background: linear-gradient(to bottom, #666, #333); position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); border-radius: 5px; border: 2px solid #222; box-shadow: 3px 3px 10px rgba(0,0,0,0.8); cursor: pointer; z-index: 21; }
+        .fence-lock::after { content:''; position:absolute; top:8px; left:12px; width:4px; height:12px; background:#111; border-radius:2px; }
+
+        .garage-wall { position: absolute; top: 0; width: 100%; height: 65%; background: linear-gradient(to bottom, #7f8c8d, #bdc3c7); box-shadow: inset 0 0 100px rgba(0,0,0,0.7); }
+        .garage-floor { position: absolute; bottom: 0; width: 100%; height: 35%; background: linear-gradient(to bottom, #34495e, #2c3e50); transform: perspective(600px) rotateX(20deg); transform-origin: bottom; border-top: 5px solid #222; }
+        .garage-window { position: absolute; top: 15%; right: 10%; width: 25%; height: 30%; background: linear-gradient(to bottom, #bbf0ff, #7ac0db); border: 8px solid #ecf0f1; box-shadow: inset 0 0 15px rgba(0,0,0,0.5); display: flex; flex-wrap: wrap; }
+        
+        /* Car Physics Animation */
+        @keyframes bounceAnim {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-12px); }
+        }
+        .bounce { animation: bounceAnim 0.3s ease-in-out; }
+
+        .red-car { position: absolute; bottom: 15%; left: 5%; width: 60%; height: 40%; z-index: 15; cursor: pointer; }
+        .car-body { position: absolute; bottom: 10%; width: 100%; height: 45%; background: linear-gradient(to bottom, #e74c3c, #c0392b); border-radius: 20px 40px 10px 10px; box-shadow: inset 0 10px 20px rgba(255,255,255,0.3), 0 15px 20px rgba(0,0,0,0.7); }
+        .car-top { position: absolute; bottom: 50%; left: 15%; width: 55%; height: 40%; background: linear-gradient(to bottom, #c0392b, #a5281b); border-radius: 30px 40px 0 0; }
+        .car-window { position: absolute; bottom: 50%; left: 20%; width: 45%; height: 35%; background: linear-gradient(to bottom, #34495e, #1a252f); border-radius: 25px 30px 0 0; border: 3px solid #e74c3c; }
+        .car-wheel { position: absolute; bottom: 0; width: 22%; height: 35%; background: #111; border-radius: 50%; border: 4px solid #7f8c8d; box-shadow: inset 0 0 15px #000, 2px 5px 10px rgba(0,0,0,0.8); }
+        .wheel-front { right: 15%; } .wheel-back { left: 15%; }
+
+        .garage-shelves { position: absolute; right: 5%; bottom: 20%; width: 25%; height: 60%; background: rgba(0,0,0,0.2); display: flex; flex-direction: column; justify-content: space-evenly; border: 4px solid #555; z-index: 10; }
+        .g-shelf { width: 100%; height: 5px; background: #555; position: relative; box-shadow: 0 5px 5px rgba(0,0,0,0.5); }
+
+        .woods-bg { position: absolute; top:0; width:100%; height:100%; background: linear-gradient(to bottom, #001a00, #000000); overflow:hidden; }
+        .tree { position: absolute; bottom: 0; width: 15%; height: 110%; background: linear-gradient(to right, #1a0d00, #331a00, #1a0d00); border-radius: 10px 10px 0 0; box-shadow: 10px 0 20px rgba(0,0,0,0.9); }
+        .darkness-overlay { position: absolute; top:0; left:0; width:100%; height:100%; background: rgba(0,0,0,0.85); z-index: 40; pointer-events: none; transition: opacity 0.5s; }
+        
+        .bear { position: absolute; bottom: 15%; left: 50%; transform: translateX(-50%); width: 40%; height: 50%; z-index: 30; cursor: pointer; transition: transform 0.1s; filter: drop-shadow(0 15px 20px #000); }
+        .bear:active { transform: translateX(-50%) scale(0.95); filter: brightness(1.5) drop-shadow(0 0 20px red); }
+        
+        .shed { position: absolute; bottom: 20%; left: 50%; transform: translateX(-50%); width: 60%; height: 60%; background: linear-gradient(to bottom, #4a3b2c, #2c2218); border: 5px solid #1a120c; border-top: 40px solid #1f1811; z-index: 15; cursor: pointer; box-shadow: 0 20px 40px rgba(0,0,0,0.9); display: flex; justify-content: center; align-items: flex-end; }
+        .shed-door { width: 35%; height: 75%; background: #1a120c; border: 2px solid #000; position: relative; }
+        
+        .teleport-machine { position: absolute; bottom: 10%; left: 50%; transform: translateX(-50%); width: 50%; height: 70%; background: linear-gradient(135deg, #2c3e50, #1a252f); border-radius: 50% 50% 10px 10px; border: 8px solid #7f8c8d; box-shadow: inset 0 0 30px #000, 0 10px 30px rgba(0,0,0,0.9); display: flex; justify-content: center; align-items: center; z-index: 15; cursor: pointer; transition: 0.3s; }
+        .teleport-machine:hover { box-shadow: inset 0 0 30px #000, 0 0 40px #00aaff; }
+        .teleport-core { width: 40%; height: 40%; border-radius: 50%; background: radial-gradient(circle, #00ffff, #0044aa); box-shadow: 0 0 20px #00ffff; animation: pulse 2s infinite alternate; }
+        
+        @keyframes pulse { from { transform: scale(0.9); opacity: 0.8; } to { transform: scale(1.1); opacity: 1; box-shadow: 0 0 40px #00ffff; } }
+        
+        .teleport-anim { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 3000; pointer-events: none; display: none; justify-content: center; align-items: center; }
+        .teleport-flash { width: 100%; height: 100%; background: #fff; opacity: 0; position: absolute; }
+        .teleport-dot { width: 10px; height: 10px; background: #00ffff; border-radius: 50%; position: absolute; box-shadow: 0 0 50px #00ffff; }
+        @keyframes explode { 
+            0% { transform: scale(1); opacity: 1; } 
+            50% { transform: scale(100); opacity: 1; } 
+            100% { transform: scale(200); opacity: 0; } 
+        }
+
+        .space-bg { position: fixed; top:0; left:0; width:100%; height:100%; background: #000; z-index: 4000; display: none; justify-content: center; align-items: center; flex-direction: column; text-align: center; }
+        .stars { width: 2px; height: 2px; background: transparent; box-shadow: 10vw 20vh #fff, 40vw 80vh #fff, 80vw 10vh #fff, 20vw 90vh #fff, 90vw 50vh #fff, 50vw 30vh #fff, 70vw 70vh #fff, 30vw 40vh #fff, 15vw 60vh #fff, 85vw 85vh #fff, 60vw 15vh #fff, 5vw 5vh #fff; animation: floatSpace 20s linear infinite; }
+        .stars2 { width: 3px; height: 3px; background: transparent; box-shadow: 25vw 25vh #fff, 75vw 75vh #fff, 10vw 80vh #fff, 80vw 20vh #fff, 45vw 65vh #fff; animation: floatSpace 15s linear infinite reverse; }
+        @keyframes floatSpace { 0% { transform: translateY(0); } 100% { transform: translateY(-100vh); } }
+        .end-text { color: #fff; font-size: 3.5rem; letter-spacing: 5px; text-shadow: 0 0 20px #00ffff, 0 0 40px #0044aa; z-index: 10; opacity: 0; animation: fadeIn 3s forwards 2s; text-transform: uppercase; font-weight: bold; line-height: 1.2; }
+        @keyframes fadeIn { to { opacity: 1; } }
+
+        /* --- Modals & Popups --- */
+        #modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); z-index: 200; display: none; justify-content: center; align-items: center; backdrop-filter: blur(5px); }
+        .modal { background: linear-gradient(to bottom, #3a3a3a, #1a1a1a); padding: 35px; border-radius: 20px; text-align: center; border: 2px solid #555; max-width: 90%; box-shadow: 0 15px 40px rgba(0,0,0,0.9); animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        @keyframes popIn { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        .modal h3 { color: var(--accent); margin-bottom: 20px; font-size: 1.8rem; text-transform: uppercase; letter-spacing: 1px; }
+        .modal input, .modal select { width: 70px; font-size: 1.6rem; text-align: center; margin: 5px; background: #111; color: white; border: 2px solid #555; border-radius: 8px; padding: 5px; }
+        .modal button { margin-top: 25px; padding: 12px 30px; font-size: 1.2rem; cursor: pointer; background: linear-gradient(to bottom, #0077ff, #0044aa); color: white; font-weight:bold; border: 2px solid #003388; border-radius: 8px; transition: 0.2s; box-shadow: 0 5px 15px rgba(0,100,255,0.4); text-transform: uppercase; }
+        .modal button:hover { background: linear-gradient(to bottom, #1a8cff, #0055cc); transform: translateY(-2px); }
+
+        .msg-popup { position: fixed; top: 18%; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.95); padding: 15px 35px; border-radius: 30px; z-index: 300; font-size: 1.2rem; font-weight:bold; border: 2px solid var(--accent); display: none; text-align: center; box-shadow: 0 10px 25px rgba(0,0,0,0.8); color: white; letter-spacing: 1px; }
+
+        /* SVG Data Library */
+        .icon-paper { background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%23f4f4f4" stroke="%23333" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="13" y2="16"/></svg>') no-repeat center; }
+        .icon-knife { background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 20 l4 -4 l12 -12 c 2 -2, 4 0, 2 2 l -12 12 z" fill="%23d4d4d4" stroke="%23888"/><path d="M4 20 l4 -4 l-2 -2 l-4 4 z" fill="%236b3e1b" stroke="%233a1e0d"/></svg>') no-repeat center; }
+        .icon-dirty-sock { background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%236b5e4a" stroke="%233a2d1d"><path d="M8 4 v8 c0 5, 4 8, 8 8 h4 c0 -3, -2 -5, -4 -5 h-2 v-11 z"/></svg>') no-repeat center; }
+        .icon-clean-sock { background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%23ffffff" stroke="%23999"><path d="M8 4 v8 c0 5, 4 8, 8 8 h4 c0 -3, -2 -5, -4 -5 h-2 v-11 z"/><circle cx="10" cy="11" r="1.5" fill="blue"/><circle cx="13" cy="15" r="1.5" fill="blue"/><circle cx="16" cy="19" r="1.5" fill="blue"/></svg>') no-repeat center; }
+        .icon-screwdriver { background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="11" y="2" width="2" height="12" fill="%23b0c4de" stroke="%23778899"/><rect x="9" y="14" width="6" height="8" rx="2" fill="%23ffcc00" stroke="%23cc9900"/></svg>') no-repeat center; }
+        .icon-wrench { background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%23dcdcdc" stroke="%23555" stroke-width="1"><path d="M17 3 c-2 0 -4 1.5 -4.5 3.5 l-9.5 9.5 a3.5 3.5 0 0 0 5 5 l9.5 -9.5 c2 -0.5 3.5 -2.5 3.5 -4.5 c0 -1 -0.5 -2 -1 -2 l-2 2 l-1 -1 l2 -2 c-0.5 -0.5 -1.5 -1 -2 -1 z"/></svg>') no-repeat center; }
+        .icon-blue-key { background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%231e90ff" stroke="%230044aa"><circle cx="7" cy="12" r="4"/><rect x="11" y="10" width="10" height="4"/><rect x="17" y="14" width="2" height="4"/><rect x="19" y="14" width="2" height="2"/></svg>') no-repeat center; }
+        .icon-gray-key { background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%23b0b0b0" stroke="%23555555"><circle cx="7" cy="12" r="4"/><rect x="11" y="10" width="10" height="4"/><rect x="17" y="14" width="2" height="4"/><rect x="19" y="14" width="2" height="2"/></svg>') no-repeat center; }
+        .icon-flashlight { background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6 8 h8 v8 h-8 z" fill="%23f1c40f" stroke="%23d35400"/><path d="M14 6 l4 2 v8 l-4 2 z" fill="%2334495e" stroke="%232c3e50"/><rect x="4" y="10" width="2" height="4" fill="%23e74c3c"/></svg>') no-repeat center; }
+        
+        /* Better Bear SVG */
+        .icon-bear { background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%235a3b22" stroke="%232c1b0d" stroke-width="1.2"><path d="M 12 4 C 6 4 2 9 2 15 C 2 19 5 22 8 22 L 9 18 L 15 18 L 16 22 C 19 22 22 19 22 15 C 22 9 18 4 12 4 Z"/><path d="M 5 5 C 3 6 3 8 4 9 M 19 5 C 21 6 21 8 20 9" stroke="%232c1b0d" fill="none" stroke-width="2"/><ellipse cx="12" cy="15" rx="5" ry="4" fill="%238a6142" stroke="none"/><circle cx="9" cy="11" r="1.5" fill="%23ff0000" stroke="none"/><circle cx="15" cy="11" r="1.5" fill="%23ff0000" stroke="none"/><path d="M 11 14 L 13 14 L 12 16 Z" fill="%23000" stroke="none"/><path d="M 10 17 Q 12 15 14 17" stroke="%23000" fill="none" stroke-width="1.5"/></svg>') no-repeat center; }
+
+        .icon-plant { background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 22 l-4 -10 c-3 -4, 1 -10, 4 -10 c3 0, 7 6, 4 10 z" fill="%232e8b57"/><path d="M12 22 l-7 -6 c-2 -3, 0 -8, 3 -8 c2 0, 5 4, 4 6 z" fill="%233cb371"/><rect x="9" y="20" width="6" height="4" fill="%238b4513" stroke="%235c2e0b"/></svg>') no-repeat center; }
+        .icon-tp { background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%23ffffff" stroke="%23bbbbbb"><rect x="6" y="6" width="12" height="12" rx="2"/><ellipse cx="6" cy="12" rx="2" ry="6" fill="%23eeeeee"/></svg>') no-repeat center; }
+        .icon-crayons { background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" fill="%23ffd700" stroke="%23ccaa00"/><rect x="6" y="4" width="3" height="6" fill="%23ff3333"/><rect x="10" y="4" width="3" height="6" fill="%233366ff"/><rect x="14" y="4" width="3" height="6" fill="%2333cc33"/></svg>') no-repeat center; }
+        .icon-remote { background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2" fill="%23222" stroke="%23555"/><circle cx="12" cy="6" r="1.5" fill="red"/><circle cx="12" cy="10" r="1.2" fill="white"/><circle cx="12" cy="14" r="1.2" fill="white"/><circle cx="12" cy="18" r="1.2" fill="white"/></svg>') no-repeat center; }
+        .icon-bottle { background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="8" y="8" width="8" height="14" rx="3" fill="%23add8e6" stroke="%234682b4" opacity="0.8"/><rect x="10" y="2" width="4" height="6" fill="%231e90ff"/><rect x="8" y="14" width="8" height="3" fill="%23fff" opacity="0.5"/></svg>') no-repeat center; }
+        .icon-bball { background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="%23ff7f00" stroke="%23333" stroke-width="1.5"/><path d="M12 2 a10 10 0 0 0 0 20 M2 12 a10 10 0 0 0 20 0 M6 6 a8 8 0 0 0 0 12 M18 6 a8 8 0 0 1 0 12" stroke="%23333" fill="none" stroke-width="1.5"/></svg>') no-repeat center; }
+        .icon-broken-pipe { background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%23aaaaaa" stroke-width="3"><path d="M4 4 l5 5 l8 -3"/><circle cx="9" cy="9" r="2" fill="%23ff3333" stroke="none"/><path d="M12 12 l3 3" stroke="%2300aaff"/></svg>') no-repeat center; }
+
+    </style>
+</head>
+<body>
+
+    <div id="autosave-ui">
+        <div id="as-text">Autosaving...</div>
+        <div id="as-bar"><div id="as-fill"></div></div>
+    </div>
+
+    <div id="home-screen">
+        <h1>Cabin Escape 7</h1>
+        <button class="menu-btn" onclick="startGame(true)">New Game</button>
+        <button class="menu-btn" onclick="startGame(false)">Load Game</button>
+    </div>
+
+    <div id="game-container">
+        <div id="ui-header">
+            <div style="display:flex; justify-content:space-between; align-items:center; width:100%; padding:0 10px;">
+                <div style="width:65px;"></div>
+                <div id="room-title">Living Room</div>
+                <button id="hint-btn" onclick="showHint()">HINT</button>
+            </div>
+            <div id="inventory"></div>
+        </div>
+
+        <div id="viewport">
+            <div class="floor"></div>
+            <div class="water-overlay" id="water"></div>
+        </div>
+
+        <div id="nav-controls"></div>
+    </div>
+
+    <div id="space-ending" class="space-bg">
+        <div class="stars"></div>
+        <div class="stars2"></div>
+        <div class="end-text">Cabin Escape 7<br><span style="font-size:2rem; color:#ccc;">by Vewerty Ploik</span></div>
+    </div>
+
+    <div id="teleport-anim" class="teleport-anim">
+        <div class="teleport-flash" id="t-flash"></div>
+        <div class="teleport-dot" id="t-dot"></div>
+    </div>
+
+    <div id="modal-overlay">
+        <div class="modal" id="modal-content"></div>
+    </div>
+    <div id="msg-popup" class="msg-popup"></div>
+
+<script>
+    // --- Game State ---
+    let state = {
+        room: 'livingRoom',
+        inventory: [],
+        selectedItem: null,
+        flags: {
+            clockSet: false, couchSliced: false, sockWashed: false, 
+            drawerUnlocked: false, clogRemoved: false, pipeFixed: false, 
+            sinkRunning: false, basementFlooded: false, carpetLifted: false,
+            leftClosetOpen: false, rightClosetOpen: false,
+            hasPaper: false, hasKnife: false, hasSock: false, hasScrewdriver: false,
+            hasWrench: false, hasBlueKey: false, 
+            escapedCabin: false, hasGrayKey: false, hasFlashlight: false, 
+            fenceUnlocked: false, bearDefeated: false
+        }
+    };
+
+    const items = {
+        paper: { class: 'icon-paper', name: 'Note' },
+        knife: { class: 'icon-knife', name: 'Knife' },
+        dirty_sock: { class: 'icon-dirty-sock', name: 'Dirty Sock' },
+        clean_sock: { class: 'icon-clean-sock', name: 'Clean Sock' },
+        screwdriver: { class: 'icon-screwdriver', name: 'Screwdriver' },
+        wrench: { class: 'icon-wrench', name: 'Wrench' },
+        blue_key: { class: 'icon-blue-key', name: 'Blue Key' },
+        gray_key: { class: 'icon-gray-key', name: 'Gray Key' },
+        flashlight: { class: 'icon-flashlight', name: 'Flashlight' }
+    };
+
+    // --- Core Functions ---
+    function startGame(isNew) {
+        if (!isNew) {
+            try {
+                const saved = localStorage.getItem('cabinEscape7Save');
+                if (saved) state = JSON.parse(saved);
+                else showMsg("No saved game found. Starting new.");
+            } catch(e) { console.error("Could not load save"); }
+        } else {
+            state.room = 'livingRoom';
+            state.inventory = [];
+            state.selectedItem = null;
+            for(let key in state.flags) state.flags[key] = false;
+        }
+        
+        document.getElementById('home-screen').style.opacity = '0';
+        setTimeout(() => {
+            document.getElementById('home-screen').style.display = 'none';
+            document.getElementById('game-container').style.display = 'flex';
+            renderRoom();
+            updateInventory();
+            
+            // Start autosave loops
+            setInterval(saveGameInternal, 1000); // Actually save state every 1s
+            setInterval(triggerAutosave, 15000); // Show UI every 15s
+        }, 500);
+    }
+
+    // Invisible save function
+    function saveGameInternal() {
+        try { localStorage.setItem('cabinEscape7Save', JSON.stringify(state)); } 
+        catch(e) { console.error("Could not save"); }
+    }
+
+    // Visual autosave UI
+    function triggerAutosave() {
+        const ui = document.getElementById('autosave-ui');
+        const fill = document.getElementById('as-fill');
+        ui.style.display = 'flex';
+        fill.style.transition = 'none';
+        fill.style.width = '0%';
+        
+        // Force reflow
+        void fill.offsetWidth;
+        
+        fill.style.transition = 'width 3s linear';
+        fill.style.width = '100%';
+
+        setTimeout(() => {
+            ui.style.display = 'none';
+        }, 3100);
+    }
+
+    function showMsg(msg) {
+        const popup = document.getElementById('msg-popup');
+        popup.innerHTML = msg;
+        popup.style.display = 'block';
+        popup.style.animation = 'none';
+        popup.offsetHeight; 
+        popup.style.animation = 'popIn 0.3s forwards';
+        setTimeout(() => popup.style.display = 'none', 3000);
+    }
+
+    function showHint() {
+        let hint = "";
+        if (!state.flags.hasPaper) hint = "Check the closets in the Storage Room.";
+        else if (!state.flags.clockSet) hint = "Set the desk clock in Bedroom 1 to the time on the note.";
+        else if (!state.flags.hasKnife) hint = "Check the desk drawer now that the alarm is set.";
+        else if (!state.flags.couchSliced) hint = "Slice the couch open.";
+        else if (!state.flags.sockWashed) hint = "Wash the dirty sock in the basement.";
+        else if (!state.flags.drawerUnlocked) hint = "Use the sock code on the blue lock in Bedroom 2's dresser.";
+        else if (!state.flags.hasScrewdriver) hint = "Grab the screwdriver from the top dresser drawer.";
+        else if (!state.flags.clogRemoved) hint = "Pry the sink clog out with the screwdriver.";
+        else if (!state.flags.pipeFixed) hint = "Fix the broken pipe with the wrench (Storage room).";
+        else if (!state.flags.basementFlooded) hint = "Puncture the basement ceiling pipe with the knife.";
+        else if (!state.flags.carpetLifted) hint = "Check the lifted carpet in Bedroom 2.";
+        else if (!state.flags.escapedCabin) hint = "Use the blue key on the front door to escape outside.";
+        else if (!state.flags.hasGrayKey) hint = "Look for a key in the garage.";
+        else if (!state.flags.fenceUnlocked) hint = "Unlock the metal fence outside.";
+        else if (!state.flags.hasFlashlight) hint = "You need a light source to go deep into the woods.";
+        else if (!state.flags.bearDefeated) hint = "Defend yourself against the bear using a sharp weapon!";
+        else hint = "Keep going deep into the woods. Something is out there...";
+        
+        showModal(`<h3>Hint</h3><p>${hint}</p>`);
+    }
+
+    function readItem(id) {
+        if (id === 'paper') showModal(`<h3>Note</h3><p style="font-size:1.4rem; background:#fff; color:#000; padding:20px; border-radius:10px; font-family:serif; font-weight:bold;">7:34am was when Fred was born.</p>`);
+        if (id === 'clean_sock') showModal(`<h3>Clean Sock</h3><div style="text-align:left; background:#fff; color:#000; padding:15px; border-radius:10px; display:inline-block; font-weight:bold; font-size:1.2rem;"><span style="color:blue">● Top:</span> 5<br><span style="color:blue">● Middle:</span> 7<br><span style="color:blue">● Bottom:</span> 4</div>`);
+    }
+
+    function addToInventory(id) {
+        if (!state.inventory.includes(id)) {
+            state.inventory.push(id);
+            updateInventory();
+            showMsg(`Picked up: ${items[id].name}`);
+            saveGameInternal();
+            
+            // Auto open specific items on pickup
+            if (id === 'paper' || id === 'clean_sock') {
+                setTimeout(() => readItem(id), 500); 
+            }
+        }
+    }
+
+    function removeFromInventory(id) {
+        state.inventory = state.inventory.filter(item => item !== id);
+        if (state.selectedItem === id) state.selectedItem = null;
+        updateInventory();
+        saveGameInternal();
+    }
+
+    function updateInventory() {
+        const invDiv = document.getElementById('inventory');
+        invDiv.innerHTML = '';
+        state.inventory.forEach(id => {
+            const el = document.createElement('div');
+            el.className = `inv-item ${state.selectedItem === id ? 'selected' : ''}`;
+            el.setAttribute('data-name', items[id].name);
+            
+            const iconDiv = document.createElement('div');
+            iconDiv.className = items[id].class;
+            iconDiv.style.width = '100%'; iconDiv.style.height = '100%';
+            el.appendChild(iconDiv);
+
+            el.onclick = () => {
+                if (state.selectedItem === id) {
+                    state.selectedItem = null;
+                    readItem(id);
+                } else {
+                    state.selectedItem = id;
+                }
+                updateInventory();
+            };
+            invDiv.appendChild(el);
+        });
+    }
+
+    function showModal(contentHtml) {
+        document.getElementById('modal-overlay').style.display = 'flex';
+        document.getElementById('modal-content').innerHTML = contentHtml + `<br><button onclick="closeModal()">Close</button>`;
+    }
+
+    function closeModal() {
+        document.getElementById('modal-overlay').style.display = 'none';
+    }
+
+    function changeRoom(roomId) {
+        state.room = roomId;
+        renderRoom();
+        saveGameInternal();
+    }
+
+    // --- Rooms Render Logic ---
+    function renderRoom() {
+        const vp = document.getElementById('viewport');
+        const nav = document.getElementById('nav-controls');
+        document.getElementById('room-title').innerText = formatRoomName(state.room);
+        
+        nav.innerHTML = '';
+
+        const insideRooms = ['livingRoom', 'hallway', 'basementStairs', 'basement', 'bedroom1', 'bathroom', 'bedroom2', 'storageRoom'];
+        
+        if (insideRooms.includes(state.room)) {
+            vp.innerHTML = '<div class="floor"></div><div class="water-overlay" id="water"></div>';
+            vp.style.background = 'radial-gradient(circle at top, var(--wall-top), var(--wall-bottom))';
+            const water = document.getElementById('water');
+            if (state.flags.basementFlooded) {
+                water.style.display = 'block';
+                if (state.room === 'basement') water.style.height = '80%';
+                else if (state.room === 'basementStairs') water.style.height = '40%';
+                else water.style.height = '3%';
+            }
+        } else {
+            vp.innerHTML = ''; 
+            vp.style.background = '#000';
+        }
+
+        // --- Cabin Rooms ---
+        if (state.room === 'livingRoom') {
+            nav.innerHTML = `
+                <button class="nav-btn" onclick="changeRoom('hallway')">← Hallway</button>
+                <button class="nav-btn" onclick="changeRoom('basementStairs')">Basement Stairs →</button>
+            `;
+            vp.innerHTML += `<div class="obj door ${state.flags.escapedCabin ? 'open' : ''}" style="left: 5%;" onclick="interact('exitDoor')">
+                ${!state.flags.escapedCabin ? '<div class="blue-lock"></div><div class="knob"></div>' : ''}
+            </div>`;
+            vp.innerHTML += `<div class="obj window" style="right: 5%;"><div class="window-pane"></div><div class="window-pane"></div><div class="window-pane"></div><div class="window-pane"></div>
+                <div class="obj shelf" style="right: 0; left: 0;"><div class="world-item icon-plant" style="top:-40px; left:50%; transform:translateX(-50%); pointer-events:none;"></div></div></div>`;
+            vp.innerHTML += `<div class="obj couch ${state.flags.couchSliced ? 'couch-cut' : ''}" onclick="interact('couch')">
+                ${state.flags.couchSliced && !state.flags.hasSock ? '<div class="world-item icon-dirty-sock" style="top:20%;"></div>' : ''}
+            </div>`;
+            vp.innerHTML += `<div class="obj tv"></div>`;
+
+        } else if (state.room === 'hallway') {
+            nav.innerHTML = `<button class="nav-btn" onclick="changeRoom('livingRoom')">← Living Room</button>`;
+            vp.innerHTML += `
+                <div class="obj door" style="left: 8%; bottom: 35%; width: 16%; height: 50%;" onclick="changeRoom('bedroom2')"><div class="knob"></div><div style="position:absolute;top:-25px;color:#ccc;width:100%;text-align:center;font-weight:bold;">Bed 2</div></div>
+                <div class="obj door" style="left: 30%; bottom: 35%; width: 16%; height: 50%;" onclick="changeRoom('bedroom1')"><div class="knob"></div><div style="position:absolute;top:-25px;color:#ccc;width:100%;text-align:center;font-weight:bold;">Bed 1</div></div>
+                <div class="obj door" style="right: 30%; bottom: 35%; width: 16%; height: 50%;" onclick="changeRoom('bathroom')"><div class="knob"></div><div style="position:absolute;top:-25px;color:#ccc;width:100%;text-align:center;font-weight:bold;">Bath</div></div>
+                <div class="obj door" style="right: 8%; bottom: 35%; width: 16%; height: 50%;" onclick="changeRoom('storageRoom')"><div class="knob"></div><div style="position:absolute;top:-25px;color:#ccc;width:100%;text-align:center;font-weight:bold;">Storage</div></div>
+            `;
+
+        } else if (state.room === 'basementStairs') {
+            nav.innerHTML = `
+                <button class="nav-btn" onclick="changeRoom('livingRoom')">← Living Room</button>
+                <button class="nav-btn" onclick="changeRoom('basement')">Go Down ↓</button>
+            `;
+            vp.innerHTML += `<div class="stairs-bg">
+                <div class="stair-step" style="height: 100%;"><div class="s-top"></div><div class="s-front"></div></div>
+                <div class="stair-step" style="height: 80%;"><div class="s-top"></div><div class="s-front"></div></div>
+                <div class="stair-step" style="height: 60%;"><div class="s-top"></div><div class="s-front"></div></div>
+                <div class="stair-step" style="height: 40%;"><div class="s-top"></div><div class="s-front"></div></div>
+                <div class="stair-step" style="height: 20%;"><div class="s-top"></div><div class="s-front"></div></div>
+            </div>`;
+
+        } else if (state.room === 'basement') {
+            nav.innerHTML = `<button class="nav-btn" onclick="changeRoom('basementStairs')">↑ Go Up</button>`;
+            if (state.flags.basementFlooded) {
+                vp.innerHTML += `<div style="position:absolute; top:15%; width:100%; text-align:center; z-index:60; color:#aaddff; text-shadow:2px 2px 8px #000; font-size:2rem; font-weight:bold; pointer-events:none;">The basement is flooded!</div>`;
+            }
+            vp.innerHTML += `<div class="obj ceiling-pipe" onclick="interact('pipeCeiling')"></div>`;
+            vp.innerHTML += `<div class="obj washing-machine" onclick="interact('washingMachine')"><div class="wm-door"></div></div>`;
+            vp.innerHTML += `<div class="obj coat-rack"></div>`;
+
+        } else if (state.room === 'bedroom1') {
+            nav.innerHTML = `<button class="nav-btn" onclick="changeRoom('hallway')">← Hallway</button>`;
+            vp.innerHTML += `<div class="obj bed bed-blue"><div class="pillow"></div></div>`;
+            vp.innerHTML += `<div class="obj window" style="left: 39%;"><div class="window-pane"></div><div class="window-pane"></div><div class="window-pane"></div><div class="window-pane"></div></div>`;
+            vp.innerHTML += `<div class="obj desk" style="left: auto; right: 10%;">
+                <div class="drawer"><div class="drawer-knob"></div></div>
+                <div class="drawer" onclick="interact('deskMidDrawer')"><div class="drawer-knob"></div></div>
+                <div class="drawer"><div class="drawer-knob"></div></div>
+                <div class="alarm-clock" onclick="interact('alarmClock')">12:33</div>
+            </div>`;
+
+        } else if (state.room === 'bathroom') {
+            nav.innerHTML = `<button class="nav-btn" onclick="changeRoom('hallway')">← Hallway</button>`;
+            vp.innerHTML += `<div class="obj shower"><div class="curtain"></div></div>`;
+            vp.innerHTML += `<div class="obj window" style="left: 40%; width:20%;"><div class="window-pane"></div><div class="window-pane"></div></div>`;
+            vp.innerHTML += `<div class="obj sink" onclick="interact('sink')">
+                ${state.flags.sinkRunning ? '<div style="position:absolute; bottom:-15px; width:8px; left:50%; transform:translateX(-50%); height:25px; background:rgba(0,180,255,0.8); box-shadow: 0 0 8px #00aaff; border-radius:4px;"></div>' : ''}
+            </div>`;
+            vp.innerHTML += `<div class="obj toilet"><div class="world-item icon-tp" style="left: -20px; top: 10px; width:30px; height:30px; pointer-events:none;"></div></div>`;
+
+        } else if (state.room === 'bedroom2') {
+            nav.innerHTML = `<button class="nav-btn" onclick="changeRoom('hallway')">← Hallway</button>`;
+            vp.innerHTML += `<div class="obj bed bed-purple"><div class="pillow"></div></div>`;
+            
+            // Moved carpet here
+            vp.innerHTML += `<div class="obj carpet ${state.flags.basementFlooded ? 'carpet-lift' : ''}" onclick="interact('carpet')">
+                ${state.flags.carpetLifted && !state.flags.hasBlueKey ? '<div class="world-item icon-blue-key" style="top:5px; left:5px;"></div>' : ''}
+            </div>`;
+            
+            vp.innerHTML += `<div class="obj window" style="left: 39%;"><div class="window-pane"></div><div class="window-pane"></div><div class="window-pane"></div><div class="window-pane"></div></div>`;
+            vp.innerHTML += `<div class="obj dresser">
+                <div style="position:absolute; top:-35px; width:50px; height:35px; background:linear-gradient(#333,#111); left:50%; transform:translateX(-50%); border:3px solid #444; border-radius:4px; box-shadow: 2px 2px 5px #000;"></div>
+                <div class="drawer" onclick="interact('dresserTopDrawer')"><div class="drawer-knob"></div><div style="position:absolute; right:5px; top:5px; width:6px; height:18px; background:#0055ff; border-radius:3px; box-shadow:0 0 5px #0055ff;"></div></div>
+                <div class="drawer"><div class="drawer-knob"></div></div>
+            </div>`;
+
+        } else if (state.room === 'storageRoom') {
+            nav.innerHTML = `<button class="nav-btn" onclick="changeRoom('hallway')">← Hallway</button>`;
+            let lcContent = state.flags.leftClosetOpen ? `
+                <div style="width:50%; border-right:3px solid #1c1009; padding:5px; display:flex; flex-direction:column; align-items:center; gap:10px;">
+                    <div class="world-item icon-crayons" onclick="interact('crayons')" style="position:relative;"></div>
+                    <div class="world-item icon-remote" onclick="interact('remote')" style="position:relative;"></div>
+                </div>
+                <div style="width:50%; padding:5px; display:flex; flex-direction:column; align-items:center; gap:10px;">
+                    <div class="world-item icon-plant" style="position:relative; pointer-events:none;"></div>
+                    <div class="world-item icon-bottle" onclick="interact('bottle')" style="position:relative;"></div>
+                </div>
+            ` : `<div class="closet-door"><div class="knob" style="left:8px; right:auto;"></div></div><div class="closet-door"><div class="knob"></div></div>`;
+            vp.innerHTML += `<div class="obj closet" style="left:12%;" onclick="if(!state.flags.leftClosetOpen){state.flags.leftClosetOpen=true; renderRoom();}"> ${lcContent} </div>`;
+
+            let rcContent = state.flags.rightClosetOpen ? `
+                <div style="width:50%; border-right:3px solid #1c1009; padding:5px; display:flex; flex-direction:column; align-items:center; gap:10px;">
+                    ${!state.flags.hasPaper ? '<div class="world-item icon-paper" onclick="interact(\'paper\')" style="position:relative;"></div>' : ''}
+                    <div class="world-item icon-bball" onclick="interact('bball')" style="position:relative;"></div>
+                </div>
+                <div style="width:50%; padding:5px; display:flex; flex-direction:column; align-items:center; gap:10px;">
+                    ${!state.flags.hasWrench ? '<div class="world-item icon-wrench" onclick="interact(\'wrench\')" style="position:relative; margin-top:20px;"></div>' : ''}
+                </div>
+            ` : `<div class="closet-door"><div class="knob" style="left:8px; right:auto;"></div></div><div class="closet-door"><div class="knob"></div></div>`;
+            vp.innerHTML += `<div class="obj closet" style="right:12%;" onclick="if(!state.flags.rightClosetOpen){state.flags.rightClosetOpen=true; renderRoom();}"> ${rcContent} </div>`;
+
+        // --- New Outside Rooms ---
+        } else if (state.room === 'outside') {
+            nav.innerHTML = `
+                <button class="nav-btn" onclick="changeRoom('garage')">← Go to Garage</button>
+                ${state.flags.fenceUnlocked ? `<button class="nav-btn" style="background:linear-gradient(#2e8b57, #1e5c3a); border-color:#00ff00;" onclick="changeRoom('woods1')">Enter Woods →</button>` : `<button class="nav-btn" onclick="interact('fence')">Examine Fence →</button>`}
+            `;
+            vp.innerHTML = `
+                <div class="outside-sky"></div>
+                <div class="outside-sun"></div>
+                <div class="outside-grass"></div>
+                <div class="outside-driveway"></div>
+                <div class="metal-fence">
+                    ${!state.flags.fenceUnlocked ? '<div class="fence-lock" onclick="interact(\'fenceLock\')"></div>' : '<div style="position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); font-size:2rem; font-weight:bold; color:#fff; text-shadow:0 0 10px #00ff00;">OPEN</div>'}
+                </div>
+            `;
+            
+        } else if (state.room === 'garage') {
+            nav.innerHTML = `<button class="nav-btn" onclick="changeRoom('outside')">Go Outside →</button>`;
+            vp.innerHTML = `
+                <div class="garage-wall"></div>
+                <div class="garage-floor"></div>
+                <div class="garage-window"><div class="window-pane"></div><div class="window-pane"></div></div>
+                <div class="red-car" onclick="interact('car')">
+                    <div class="car-top"></div><div class="car-window"></div><div class="car-body"></div>
+                    <div class="car-wheel wheel-back"></div><div class="car-wheel wheel-front"></div>
+                </div>
+                <div class="garage-shelves">
+                    <div class="g-shelf" style="display:flex; justify-content:center; align-items:flex-end;">
+                        ${!state.flags.hasFlashlight ? '<div class="world-item icon-flashlight" onclick="interact(\'flashlight\')" style="position:relative; top:-40px;"></div>' : ''}
+                    </div>
+                    <div class="g-shelf"></div>
+                    <div class="g-shelf" style="display:flex; justify-content:center; align-items:flex-end;">
+                        ${!state.flags.hasGrayKey ? '<div class="world-item icon-gray-key" onclick="interact(\'gray_key\')" style="position:relative; top:-40px;"></div>' : ''}
+                    </div>
+                </div>
+            `;
+
+        } else if (state.room === 'woods1') {
+            nav.innerHTML = `
+                <button class="nav-btn" onclick="changeRoom('outside')">← Back Outside</button>
+                <button class="nav-btn" onclick="interact('goDeeper1')">Go Deeper →</button>
+            `;
+            vp.innerHTML = `<div class="woods-bg">
+                <div class="tree" style="left:10%;"></div><div class="tree" style="left:40%; width:20%;"></div><div class="tree" style="right:15%;"></div>
+                <div class="darkness-overlay" style="opacity: 0.4;"></div>
+            </div>`;
+
+        } else if (state.room === 'woods2') {
+            nav.innerHTML = `
+                <button class="nav-btn" onclick="changeRoom('woods1')">← Back</button>
+                <button class="nav-btn" onclick="changeRoom('woods3')">Go Deeper →</button>
+            `;
+            vp.innerHTML = `<div class="woods-bg">
+                <div class="tree" style="left:5%; width:25%;"></div><div class="tree" style="right:25%; width:30%;"></div>
+                <div class="darkness-overlay" style="opacity: 0.55;"></div>
+            </div>`;
+
+        } else if (state.room === 'woods3') {
+            nav.innerHTML = state.flags.bearDefeated ? `
+                <button class="nav-btn" onclick="changeRoom('woods2')">← Back</button>
+                <button class="nav-btn" onclick="changeRoom('woods4')">Continue →</button>
+            ` : `<button class="nav-btn" style="background:red;" onclick="changeRoom('woods2')">← FLEE!</button>`;
+            
+            vp.innerHTML = `<div class="woods-bg">
+                <div class="tree" style="left:20%; width:15%;"></div><div class="tree" style="right:10%; width:20%;"></div>
+                <div class="darkness-overlay" style="opacity: 0.65;"></div>
+                ${!state.flags.bearDefeated ? '<div class="bear icon-bear" onclick="interact(\'bear\')"></div>' : ''}
+            </div>`;
+
+        } else if (state.room === 'woods4') {
+            nav.innerHTML = `
+                <button class="nav-btn" onclick="changeRoom('woods3')">← Back</button>
+                <button class="nav-btn" onclick="changeRoom('woods5')">Approach Shed →</button>
+            `;
+            vp.innerHTML = `<div class="woods-bg">
+                <div class="tree" style="left:5%; width:15%;"></div><div class="tree" style="right:5%; width:15%;"></div>
+                <div class="darkness-overlay" style="opacity: 0.65;"></div>
+                <div style="position:absolute; bottom:20%; left:50%; transform:translateX(-50%); width:20%; height:20%; background:#1a120c; filter:blur(5px);"></div>
+            </div>`;
+
+        } else if (state.room === 'woods5') {
+            nav.innerHTML = `
+                <button class="nav-btn" onclick="changeRoom('woods4')">← Back</button>
+                <button class="nav-btn" style="background:#4a3b2c;" onclick="changeRoom('shedInterior')">Enter Shed</button>
+            `;
+            vp.innerHTML = `<div class="woods-bg">
+                <div class="darkness-overlay" style="opacity: 0.5;"></div>
+                <div class="shed"><div class="shed-door"></div></div>
+            </div>`;
+
+        } else if (state.room === 'shedInterior') {
+            nav.innerHTML = `<button class="nav-btn" onclick="changeRoom('woods5')">← Exit Shed</button>`;
+            vp.innerHTML = `<div class="woods-bg" style="background:#111;">
+                <div class="teleport-machine" onclick="triggerEnding()">
+                    <div class="teleport-core"></div>
+                </div>
+            </div>`;
+        }
+    }
+
+    function formatRoomName(id) {
+        if (id.startsWith('woods')) return 'The Dark Woods';
+        if (id === 'shedInterior') return 'Abandoned Shed';
+        return id.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase());
+    }
+
+    // --- Interaction Logic ---
+    function interact(target) {
+        event.stopPropagation();
+        
+        switch(target) {
+            case 'exitDoor':
+                if (state.flags.escapedCabin) {
+                    changeRoom('outside');
+                } else if (state.selectedItem === 'blue_key') {
+                    state.flags.escapedCabin = true;
+                    showModal("<h2 style='color:#00ff00; font-size:2.5rem; text-shadow:0 0 15px #00ff00;'>DOOR UNLOCKED</h2><br><button onclick='closeModal(); changeRoom(\"outside\");'>Continue</button>");
+                } else {
+                    showMsg("It's locked with a heavy blue lock.");
+                }
+                break;
+            case 'couch':
+                if (state.selectedItem === 'knife' && !state.flags.couchSliced) {
+                    state.flags.couchSliced = true;
+                    showMsg("You sliced the couch open!");
+                    renderRoom();
+                    saveGameInternal();
+                } else if (state.flags.couchSliced && !state.flags.hasSock) {
+                    state.flags.hasSock = true;
+                    addToInventory('dirty_sock');
+                    renderRoom();
+                } else if (!state.flags.couchSliced) {
+                    showMsg("Just a sturdy couch.");
+                }
+                break;
+            case 'alarmClock':
+                let clockHtml = `
+                    <h3>Set Alarm Clock</h3>
+                    <div style="background:#000; padding:20px; border-radius:15px; display:inline-block; border:3px solid #333; box-shadow:0 0 20px rgba(0,0,0,0.8);">
+                        <input type="number" id="hh" min="1" max="12" value="12" style="color:red; border:none; border-bottom:3px solid #555;"> :
+                        <input type="number" id="mm" min="0" max="59" value="33" style="color:red; border:none; border-bottom:3px solid #555;">
+                        <select id="ampm" style="color:red; border:none;"><option value="am">AM</option><option value="pm" selected>PM</option></select>
+                    </div>
+                    <br><button onclick="checkClock()">Set Alarm</button>
+                `;
+                showModal(clockHtml);
+                break;
+            case 'deskMidDrawer':
+                if (state.flags.clockSet) {
+                    if (!state.flags.hasKnife) {
+                        state.flags.hasKnife = true;
+                        addToInventory('knife');
+                        renderRoom();
+                    } else showMsg("The drawer is empty.");
+                } else showMsg("It's locked tight.");
+                break;
+            case 'dresserTopDrawer':
+                if (!state.flags.drawerUnlocked) {
+                    let lockHtml = `
+                        <h3>Blue Dot Lock</h3>
+                        <div style="background:#1a1a1a; padding:20px; border-radius:15px; display:inline-block; border:2px solid #0055ff; box-shadow:0 0 15px rgba(0,85,255,0.4);">
+                            <div style="color:#00aaff; margin-bottom:5px; font-weight:bold; font-size:1.2rem;">● Top</div><input type="number" id="L1" min="0" max="9" value="0"><br>
+                            <div style="color:#00aaff; margin:15px 0 5px; font-weight:bold; font-size:1.2rem;">● Middle</div><input type="number" id="L2" min="0" max="9" value="0"><br>
+                            <div style="color:#00aaff; margin:15px 0 5px; font-weight:bold; font-size:1.2rem;">● Bottom</div><input type="number" id="L3" min="0" max="9" value="0"><br>
+                        </div>
+                        <br><button onclick="checkLock()">Unlock</button>
+                    `;
+                    showModal(lockHtml);
+                } else {
+                    if (!state.flags.hasScrewdriver) { state.flags.hasScrewdriver = true; addToInventory('screwdriver'); } 
+                    else showMsg("The drawer is empty.");
+                }
+                break;
+            case 'sink':
+                if (!state.flags.clogRemoved) {
+                    if (state.selectedItem === 'screwdriver') {
+                        state.flags.clogRemoved = true; showMsg("You pulled out the nasty drain clog!"); saveGameInternal();
+                    } else showMsg("The drain is heavily clogged. Needs a pointy tool.");
+                } else if (!state.flags.pipeFixed) {
+                    showModal(`
+                        <h3>Broken Pipe</h3>
+                        <div class="icon-broken-pipe" style="width:100px; height:100px; margin: 0 auto 15px;"></div>
+                        <p style="color:#ffaaaa; font-size:1.2rem;">The pipe underneath is bent and broken!</p>
+                        ${state.selectedItem === 'wrench' ? '<button onclick="fixPipe()">Use Wrench</button>' : '<p style="color:#aaa; margin-top:15px;">You need a tool to repair this.</p>'}
+                    `);
+                } else showMsg("The sink is running water perfectly.");
+                break;
+            case 'washingMachine':
+                if (state.selectedItem === 'dirty_sock') {
+                    removeFromInventory('dirty_sock'); state.flags.sockWashed = true; addToInventory('clean_sock');
+                } else showMsg("A washing machine. Needs dirty laundry.");
+                break;
+            case 'pipeCeiling':
+                if (state.flags.sinkRunning) {
+                    if (state.selectedItem === 'knife') {
+                        state.flags.basementFlooded = true; changeRoom('basement');
+                    } else showMsg("Water is rushing! A sharp tool could puncture it.");
+                } else showMsg("A dusty pipe. Nothing running through it.");
+                break;
+            case 'carpet':
+                if (state.flags.basementFlooded) {
+                    if (!state.flags.carpetLifted) { state.flags.carpetLifted = true; showMsg("The moisture lifted the carpet!"); renderRoom(); saveGameInternal(); }
+                    else if (!state.flags.hasBlueKey) { state.flags.hasBlueKey = true; addToInventory('blue_key'); renderRoom(); }
+                } else showMsg("A nice patterned green carpet.");
+                break;
+            
+            case 'paper': state.flags.hasPaper = true; addToInventory('paper'); renderRoom(); break;
+            case 'wrench': state.flags.hasWrench = true; addToInventory('wrench'); renderRoom(); break;
+            case 'gray_key': state.flags.hasGrayKey = true; addToInventory('gray_key'); renderRoom(); break;
+            case 'flashlight': state.flags.hasFlashlight = true; addToInventory('flashlight'); renderRoom(); break;
+
+            case 'fenceLock':
+                if (state.selectedItem === 'gray_key') {
+                    state.flags.fenceUnlocked = true;
+                    showMsg("The gray lock clicked open!");
+                    renderRoom();
+                    saveGameInternal();
+                } else showMsg("It's locked with a heavy gray lock.");
+                break;
+            
+            case 'goDeeper1':
+                if (state.flags.hasFlashlight) {
+                    changeRoom('woods2');
+                } else {
+                    showMsg("It's too dark to see anything! I need a light source.");
+                }
+                break;
+
+            case 'bear':
+                if (state.selectedItem === 'knife') {
+                    state.flags.bearDefeated = true;
+                    showMsg("You scared the bear away with the knife!");
+                    renderRoom();
+                    saveGameInternal();
+                } else {
+                    showMsg("The bear is roaring! I need to defend myself!");
+                }
+                break;
+
+            case 'car':
+                const carEl = document.querySelector('.red-car');
+                if(carEl) {
+                    carEl.classList.add('bounce');
+                    setTimeout(() => carEl.classList.remove('bounce'), 300);
+                }
+                break;
+
+            // Useless items
+            case 'crayons': showMsg("I don't need crayons."); break;
+            case 'remote': showMsg("No time for TV."); break;
+            case 'bottle': showMsg("I'm not thirsty."); break;
+            case 'bball': showMsg("No time for games."); break;
+            case 'fence': showMsg("The metal fence blocks the way into the woods."); break;
+        }
+    }
+
+    function checkClock() {
+        if (document.getElementById('hh').value == "7" && document.getElementById('mm').value == "34" && document.getElementById('ampm').value == "am") {
+            state.flags.clockSet = true; closeModal(); showMsg("Click! The middle desk drawer popped open."); saveGameInternal();
+        } else { closeModal(); showMsg("Nothing happened."); }
+    }
+
+    function checkLock() {
+        if (document.getElementById('L1').value == "5" && document.getElementById('L2').value == "7" && document.getElementById('L3').value == "4") {
+            state.flags.drawerUnlocked = true; closeModal(); showMsg("The blue lock clicked open!"); saveGameInternal();
+        } else showMsg("Incorrect code.");
+    }
+
+    function fixPipe() {
+        state.flags.pipeFixed = true; state.flags.sinkRunning = true;
+        closeModal(); renderRoom(); showMsg("You fixed the pipe! Water is flowing."); saveGameInternal();
+    }
+
+    function triggerEnding() {
+        const anim = document.getElementById('teleport-anim');
+        const flash = document.getElementById('t-flash');
+        const dot = document.getElementById('t-dot');
+        
+        anim.style.display = 'flex';
+        
+        // Sequence
+        setTimeout(() => flash.style.opacity = '1', 500);
+        setTimeout(() => flash.style.transition = 'opacity 2s', 600);
+        setTimeout(() => flash.style.opacity = '0', 800);
+        
+        setTimeout(() => {
+            dot.style.animation = 'explode 2s forwards ease-in';
+        }, 1500);
+
+        setTimeout(() => {
+            document.getElementById('game-container').style.display = 'none';
+            anim.style.display = 'none';
+            document.getElementById('space-ending').style.display = 'flex';
+            
+            // Wipe save on completion
+            localStorage.removeItem('cabinEscape7Save');
+        }, 3000);
+    }
+
+</script>
+</body>
+</html>
